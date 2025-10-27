@@ -36,7 +36,7 @@ use std::time::Duration;
 use anyhow::Error;
 use console::style;
 
-use config::{Config, FileFormat, RecordDuration};
+use config::{Config, FileFormat, PeriodicSave, RecordDuration};
 use console_viewer::ConsoleViewer;
 use stack_trace::{Frame, StackTrace};
 
@@ -178,22 +178,34 @@ fn record_samples(pid: remoteprocess::Pid, config: &Config) -> Result<(), Error>
         "".to_owned()
     };
 
+    let mut status_output = String::new();
+    status_output.push_str(&lede);
+    status_output.push_str("Sampling process ");
+    status_output.push_str(&config.sampling_rate.to_string());
+    status_output.push_str(" times a second");
+
     let max_intervals = match &config.duration {
-        RecordDuration::Unlimited => {
-            println!(
-                "{}Sampling process {} times a second. Press Control-C to exit.",
-                lede, config.sampling_rate
-            );
-            None
-        }
+        RecordDuration::Unlimited => None,
         RecordDuration::Seconds(sec) => {
-            println!(
-                "{}Sampling process {} times a second for {} seconds. Press Control-C to exit.",
-                lede, config.sampling_rate, sec
-            );
+            status_output.push_str(" for ");
+            status_output.push_str(&sec.to_string());
+            status_output.push_str(" seconds");
             Some(sec * config.sampling_rate)
         }
     };
+
+    let periodic_save_intervals = match &config.periodic_save {
+        PeriodicSave::None => None,
+        PeriodicSave::Seconds(sec) => {
+            status_output.push_str(", saving output every ");
+            status_output.push_str(&sec.to_string());
+            status_output.push_str(" seconds");
+            Some(sec * config.sampling_rate)
+        }
+    };
+
+    status_output.push_str(". Press Control-C to exit.");
+    println!("{}", status_output);
 
     use indicatif::ProgressBar;
     let progress = match (config.hide_progress, &config.duration) {
@@ -258,6 +270,20 @@ fn record_samples(pid: remoteprocess::Pid, config: &Config) -> Result<(), Error>
             if intervals >= max_intervals {
                 exit_message = "";
                 break;
+            }
+        }
+        if let Some(periodic_save_intervals) = periodic_save_intervals {
+            if intervals % periodic_save_intervals == 0 {
+                let start = std::time::Instant::now();
+                {
+                    let mut out_file = std::fs::File::create(&filename)?;
+                    output.write(&mut out_file)?;
+                }
+                println!(
+                    "{lede}Wrote partial output to '{filename}' after {} seconds (took {:?})",
+                    intervals / config.sampling_rate,
+                    start.elapsed()
+                );
             }
         }
 

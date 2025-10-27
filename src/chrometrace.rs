@@ -105,6 +105,7 @@ impl Chrometrace {
     }
 
     pub fn write(&self, w: &mut dyn Write) -> Result<(), Error> {
+        let start = std::time::Instant::now();
         let mut events = Vec::new();
         events.extend(self.events.to_vec());
 
@@ -116,7 +117,16 @@ impl Chrometrace {
             }
         }
 
-        writeln!(w, "{}", serde_json::to_string(&events)?)?;
+        println!("Event handling took {:?}", start.elapsed());
+
+        let start2 = std::time::Instant::now();
+        let json_out = serde_json::to_string(&events)?;
+        println!("JSON took {:?}", start2.elapsed());
+
+        let start3 = std::time::Instant::now();
+        writeln!(w, "{}", json_out)?;
+        println!("Writing took {:?}", start3.elapsed());
+
         Ok(())
     }
 }

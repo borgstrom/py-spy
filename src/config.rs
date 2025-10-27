@@ -36,6 +36,8 @@ pub struct Config {
     #[doc(hidden)]
     pub duration: RecordDuration,
     #[doc(hidden)]
+    pub periodic_save: PeriodicSave,
+    #[doc(hidden)]
     pub include_idle: bool,
     #[doc(hidden)]
     pub include_thread_ids: bool,
@@ -105,6 +107,12 @@ pub enum RecordDuration {
     Seconds(u64),
 }
 
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum PeriodicSave {
+    None,
+    Seconds(u64),
+}
+
 #[derive(Debug, Clone, Eq, PartialEq, Copy)]
 pub enum LineNo {
     NoLine,
@@ -126,6 +134,7 @@ impl Default for Config {
             show_line_numbers: false,
             sampling_rate: 100,
             duration: RecordDuration::Unlimited,
+            periodic_save: PeriodicSave::None,
             native: false,
             gil_only: false,
             include_idle: false,
@@ -246,6 +255,14 @@ impl Config {
                     .value_name("duration")
                     .help("The number of seconds to sample for")
                     .default_value("unlimited")
+                    .takes_value(true),
+            )
+            .arg(
+                Arg::new("periodic_save")
+                    .short('P')
+                    .long("periodic-save")
+                    .value_name("duration")
+                    .help("Periodically save the output file every N seconds")
                     .takes_value(true),
             )
             .arg(rate.clone())
@@ -376,6 +393,12 @@ impl Config {
                     Some("unlimited") | None => RecordDuration::Unlimited,
                     Some(seconds) => {
                         RecordDuration::Seconds(seconds.parse().expect("invalid duration"))
+                    }
+                };
+                config.periodic_save = match matches.value_of("periodic_save") {
+                    None => PeriodicSave::None,
+                    Some(seconds) => {
+                        PeriodicSave::Seconds(seconds.parse().expect("invalid periodic save"))
                     }
                 };
                 config.format = Some(matches.value_of_t("format")?);
